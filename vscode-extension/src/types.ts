@@ -8,15 +8,6 @@ export interface ScanFile {
   language: Language;
 }
 
-export interface LintToolResult {
-  ran: boolean;
-  /** Parsed JSON output: ruff = array of diagnostics, semgrep = its "results" array. */
-  results: unknown[];
-  /** Semgrep's "errors" array (ruff: always empty). */
-  errors: unknown[];
-  error: string;
-}
-
 export interface PytestResult {
   ran: boolean;
   passed: number;
@@ -26,8 +17,10 @@ export interface PytestResult {
   exit_code: number | null;
 }
 
+export type TestFramework = "pytest" | "npm" | "maven" | "gradle" | "ctest" | "custom";
+
 export interface TestsResult {
-  framework: string;
+  framework: TestFramework;
   command: string;
   ran: boolean;
   passed: number;
@@ -55,11 +48,14 @@ export interface ScanRequest {
   files: ScanFile[];
   git_diff: string;
   git?: GitInfo;
+  /** Each key is present only when that tool actually ran. */
   tool_results: {
-    ruff: LintToolResult;
-    semgrep: LintToolResult;
-    pytest: PytestResult;
-    tests: TestsResult;
+    /** Raw ruff JSON stdout. */
+    ruff?: string;
+    /** Raw semgrep JSON stdout. */
+    semgrep?: string;
+    pytest?: PytestResult;
+    tests?: TestsResult;
     lint?: EslintResult;
   };
 }

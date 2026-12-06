@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+- Fix HTTP 422 from the server, caused by the `tool_results` format:
+  - `ruff`, `semgrep` and `lint` are left out entirely when the tool is disabled or didn't run.
+  - Ruff and Semgrep results are now sent as the raw JSON stdout string.
+  - `tests` and `pytest` are left out when tests didn't run.
+  - `tests.framework` is always one of pytest / npm / maven / gradle / ctest / custom.
+- Clearer error messages:
+  - Network or timeout errors say "could not reach the server … Check your internet and the patchproof.apiUrl setting."
+  - HTTP 422 and other 4xx/5xx errors say "the server rejected the scan (HTTP <code>)" and log the full response body to Output > PatchProof.
+  - 401 and 429 handling is unchanged.
+
 ## 1.0.0
 
 - On/off switch (`patchproof.enabled`, "Turn PatchProof on/off"), On/Off status bar, quick menu on status bar click, one-time welcome message.

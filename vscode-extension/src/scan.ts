@@ -8,9 +8,9 @@ import { languageForId, languageForPath } from "./languages";
 import { log } from "./log";
 import { getUserRequest } from "./request";
 import { createEntry } from "./state";
-import { pytestNotRun, runTests, testsNotRun, type TestRun } from "./tests";
+import { runTests, type TestRun } from "./tests";
 import { runCommand, runShellCommand, warnNotInstalled } from "./tools";
-import type { EslintResult, GitInfo, LintToolResult, ScanFile, ScanRequest, ScanResponse } from "./types";
+import type { EslintResult, GitInfo, ScanFile, ScanRequest, ScanResponse } from "./types";
 import { showScanResult } from "./ui";
 
 export type { Category, Finding, ScanResponse, Severity } from "./types";
@@ -46,40 +46,39 @@ export function onScanResult(
 
 // ---------- tools ----------
 
-function notRun(error: string): LintToolResult {
-  return { ran: false, results: [], errors: [], error };
+/** Returns the exact stdout if it is valid JSON, else undefined (treated as "did not run"). */
+function rawJson(tool: string, stdout: string, code: number | null, stderr: string): string | undefined {
+  try {
+    JSON.parse(stdout);
+    return stdout;
+  } catch {
+    log(`${tool} produced no JSON output (exit ${code}): ${stderr.trim().slice(0, 500)}`);
+    return undefined;
+  }
 }
 
-async function runRuff(cwd: string, files: string[]): Promise<LintToolResult> {
-  if (!getConfig().runRuff) {
-    return notRun("disabled in settings");
-  }
-  if (files.length === 0) {
-    return notRun("no Python files");
+/** Raw ruff JSON stdout, or undefined when disabled / not installed / did not run. */
+async function runRuff(cwd: string, files: string[]): Promise<string | undefined> {
+  if (!getConfig().runRuff || files.length === 0) {
+    return undefined;
   }
   log(`Running ruff on ${files.length} file(s)...`);
   const res = await runCommand("ruff", ["check", "--output-format", "json", ...files], cwd, RUFF_TIMEOUT);
   if (res.notInstalled) {
     warnNotInstalled("ruff");
-    return notRun("not installed");
+    return undefined;
   }
-  try {
-    const parsed = JSON.parse(res.stdout || "[]") as unknown;
-    const results = Array.isArray(parsed) ? parsed : [];
-    log(`ruff: ${results.length} issue(s).`);
-    return { ran: true, results, errors: [], error: "" };
-  } catch {
-    log(`ruff failed (exit ${res.code}): ${res.stderr.trim()}`);
-    return { ran: true, results: [], errors: [], error: res.stderr.trim().slice(0, 2000) };
+  const out = rawJson("ruff", res.stdout, res.code, res.stderr);
+  if (out !== undefined) {
+    log(`ruff: ran (exit ${res.code}).`);
   }
+  return out;
 }
 
-async function runSemgrep(cwd: string, files: string[]): Promise<LintToolResult> {
-  if (!getConfig().runSemgrep) {
-    return notRun("disabled in settings");
-  }
-  if (files.length === 0) {
-    return notRun("no files");
+/** Raw semgrep JSON stdout, or undefined when disabled / not installed / did not run. */
+async function runSemgrep(cwd: string, files: string[]): Promise<string | undefined> {
+  if (!getConfig().runSemgrep || files.length === 0) {
+    return undefined;
   }
   // Python-only scans keep the Python rule set; mixed languages use Semgrep's default rule set.
   const config = files.every((f) => languageForPath(f) === "python") ? "p/python" : "p/default";
@@ -87,18 +86,13 @@ async function runSemgrep(cwd: string, files: string[]): Promise<LintToolResult>
   const res = await runCommand("semgrep", ["--config", config, "--json", "--quiet", ...files], cwd, SEMGREP_TIMEOUT);
   if (res.notInstalled) {
     warnNotInstalled("semgrep");
-    return notRun("not installed");
+    return undefined;
   }
-  try {
-    const parsed = JSON.parse(res.stdout) as { results?: unknown[]; errors?: unknown[] };
-    const results = Array.isArray(parsed.results) ? parsed.results : [];
-    const errors = Array.isArray(parsed.errors) ? parsed.errors : [];
-    log(`semgrep: ${results.length} finding(s), ${errors.length} error(s).`);
-    return { ran: true, results, errors, error: "" };
-  } catch {
-    log(`semgrep failed (exit ${res.code}): ${res.stderr.trim()}`);
-    return { ran: true, results: [], errors: [], error: res.stderr.trim().slice(0, 2000) };
+  const out = rawJson("semgrep", res.stdout, res.code, res.stderr);
+  if (out !== undefined) {
+    log(`semgrep: ran (exit ${res.code}).`);
   }
+  return out;
 }
 
 const ESLINT_CONFIGS = [
@@ -155,7 +149,8 @@ type PostResult =
   | { kind: "ok"; result: ScanResponse }
   | { kind: "unauthorized"; detail: string }
   | { kind: "rate_limited" }
-  | { kind: "error" };
+  | { kind: "rejected"; status: number }
+  | { kind: "network" };
 
 async function postScan(payload: ScanRequest, key: string): Promise<PostResult> {
   const { apiUrl } = getConfig();
@@ -163,44 +158,59 @@ async function postScan(payload: ScanRequest, key: string): Promise<PostResult> 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SERVER_TIMEOUT);
   log(`POST ${url} (${payload.files.length} file(s), diff ${payload.git_diff.length} chars)`);
+  let res: Response;
+  let text: string;
   try {
-    const res = await fetch(url, {
+    res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-PatchProof-Key": key },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    const text = await res.text();
-    if (res.status === 401) {
-      let detail = "Your PatchProof key was not accepted.";
-      try {
-        const body = JSON.parse(text) as { detail?: unknown };
-        if (body.detail) {
-          detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
-        }
-      } catch {
-        // keep default
-      }
-      log(`Server returned 401: ${detail}`);
-      return { kind: "unauthorized", detail };
-    }
-    if (res.status === 429) {
-      log("Server returned 429 (too many scans).");
-      return { kind: "rate_limited" };
-    }
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${text.slice(0, 500)}`);
-    }
-    return { kind: "ok", result: JSON.parse(text) as ScanResponse };
+    text = await res.text();
   } catch (err) {
     const msg = err instanceof Error ? (err.name === "AbortError" ? "timed out after 90 s" : err.message) : String(err);
-    log(`Server request failed: ${msg}`);
+    log(`Network error: ${msg}`);
     void vscode.window.showErrorMessage(
-      `PatchProof: could not reach the server at ${apiUrl}. Check the patchproof.apiUrl setting.`
+      `PatchProof: could not reach the server at ${apiUrl}. Check your internet and the patchproof.apiUrl setting.`
     );
-    return { kind: "error" };
+    return { kind: "network" };
   } finally {
     clearTimeout(timer);
+  }
+
+  if (res.status === 401) {
+    let detail = "Your PatchProof key was not accepted.";
+    try {
+      const body = JSON.parse(text) as { detail?: unknown };
+      if (body.detail) {
+        detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      }
+    } catch {
+      // keep default
+    }
+    log(`Server returned 401: ${detail}`);
+    return { kind: "unauthorized", detail };
+  }
+  if (res.status === 429) {
+    log("Server returned 429 (too many scans).");
+    return { kind: "rate_limited" };
+  }
+  if (!res.ok) {
+    log(`Server rejected the scan (HTTP ${res.status}). Response body:\n${text}`);
+    void vscode.window.showErrorMessage(
+      `PatchProof: the server rejected the scan (HTTP ${res.status}). See Output > PatchProof for details.`
+    );
+    return { kind: "rejected", status: res.status };
+  }
+  try {
+    return { kind: "ok", result: JSON.parse(text) as ScanResponse };
+  } catch {
+    log(`Server returned invalid JSON (HTTP ${res.status}). Response body:\n${text}`);
+    void vscode.window.showErrorMessage(
+      `PatchProof: the server rejected the scan (HTTP ${res.status}). See Output > PatchProof for details.`
+    );
+    return { kind: "rejected", status: res.status };
   }
 }
 
@@ -293,9 +303,7 @@ export async function quickScan(
         runSemgrep(cwd, [rel]),
         runEslint(cwd, [rel]),
       ]);
-      const testRun: TestRun = cfg.runTestsOnSave
-        ? await runTests(cwd, [rel], false)
-        : { tests: testsNotRun(), pytest: pytestNotRun() };
+      const testRun: TestRun = cfg.runTestsOnSave ? await runTests(cwd, [rel], false) : {};
       const payload = buildPayload(cfg.projectName, userRequest, [{ path: rel, content, language }], git_diff, git, {
         ruff,
         semgrep,
@@ -382,22 +390,30 @@ function buildPayload(
   files: ScanFile[],
   git_diff: string,
   git: GitInfo | undefined,
-  t: { ruff: LintToolResult; semgrep: LintToolResult; lint: EslintResult | undefined; testRun: TestRun }
+  t: { ruff: string | undefined; semgrep: string | undefined; lint: EslintResult | undefined; testRun: TestRun }
 ): ScanRequest {
-  const payload: ScanRequest = {
-    source: "extension",
-    project_name,
-    user_request,
-    files,
-    git_diff,
-    tool_results: { ruff: t.ruff, semgrep: t.semgrep, pytest: t.testRun.pytest, tests: t.testRun.tests },
-  };
+  // Only tools that actually ran are included.
+  const tool_results: ScanRequest["tool_results"] = {};
+  if (t.ruff !== undefined) {
+    tool_results.ruff = t.ruff;
+  }
+  if (t.semgrep !== undefined) {
+    tool_results.semgrep = t.semgrep;
+  }
+  if (t.lint) {
+    tool_results.lint = t.lint;
+  }
+  if (t.testRun.tests?.ran) {
+    tool_results.tests = t.testRun.tests;
+  }
+  if (t.testRun.pytest?.ran) {
+    tool_results.pytest = t.testRun.pytest;
+  }
+  const payload: ScanRequest = { source: "extension", project_name, user_request, files, git_diff, tool_results };
   if (git) {
     payload.git = git;
   }
-  if (t.lint) {
-    payload.tool_results.lint = t.lint;
-  }
+  log(`tool_results sent: ${Object.keys(tool_results).join(", ") || "(none)"}`);
   return payload;
 }
 

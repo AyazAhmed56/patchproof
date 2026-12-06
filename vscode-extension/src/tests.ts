@@ -4,12 +4,12 @@ import * as vscode from "vscode";
 import { getConfig } from "./config";
 import { log } from "./log";
 import { runShellCommand } from "./tools";
-import type { PytestResult, TestsResult } from "./types";
+import type { PytestResult, TestFramework, TestsResult } from "./types";
 
 const TEST_TIMEOUT = 180_000;
 const OUTPUT_CHARS = 4000;
 
-type Framework = "pytest" | "npm" | "maven" | "gradle" | "ctest" | "custom";
+type Framework = TestFramework;
 
 interface TestPlan {
   framework: Framework;
@@ -19,9 +19,10 @@ interface TestPlan {
   tool: string;
 }
 
+/** Both fields are undefined when tests did not run. */
 export interface TestRun {
-  tests: TestsResult;
-  pytest: PytestResult;
+  tests?: TestsResult;
+  pytest?: PytestResult;
 }
 
 const promptedTools = new Set<string>();
@@ -250,14 +251,6 @@ function promptInstall(tool: string): void {
 
 // ---------- run ----------
 
-export function testsNotRun(framework = "none", command = ""): TestsResult {
-  return { framework, command, ran: false, passed: 0, failed: 0, failed_tests: [], output: "" };
-}
-
-export function pytestNotRun(): PytestResult {
-  return { ran: false, passed: 0, failed: 0, failed_tests: [], output: "", exit_code: null };
-}
-
 function isToolMissing(plan: TestPlan, code: number | null, output: string): boolean {
   if (plan.framework === "pytest" && /No module named pytest/i.test(output)) {
     return true;
@@ -281,7 +274,7 @@ export async function runTests(cwd: string, changed: string[], offerInstall: boo
   const plan = planTests(cwd, changed);
   if (!plan) {
     log("Tests: no test setup detected; skipping.");
-    return { tests: testsNotRun(), pytest: pytestNotRun() };
+    return {};
   }
   log(`Tests (${plan.framework}): running "${plan.command}" in ${plan.cwd}`);
   const res = await runShellCommand(plan.command, plan.cwd, TEST_TIMEOUT);
@@ -292,7 +285,7 @@ export async function runTests(cwd: string, changed: string[], offerInstall: boo
     if (offerInstall) {
       promptInstall(plan.tool);
     }
-    return { tests: testsNotRun(plan.framework, plan.command), pytest: pytestNotRun() };
+    return {};
   }
 
   const parsed = parse(plan.framework, output);
@@ -315,9 +308,9 @@ export async function runTests(cwd: string, changed: string[], offerInstall: boo
     failed_tests: parsed.failed_tests,
     output: tail,
   };
-  const pytest: PytestResult =
+  const pytest: PytestResult | undefined =
     plan.framework === "pytest"
       ? { ran: true, passed, failed, failed_tests: parsed.failed_tests, output: tail, exit_code: res.code }
-      : pytestNotRun();
+      : undefined;
   return { tests, pytest };
 }
