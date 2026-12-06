@@ -1,7 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
+import { isSkippedPath, languageForPath } from "./languages";
 import { log } from "./log";
 import { runCommand, warnNotInstalled } from "./tools";
+import type { GitInfo, Language } from "./types";
 
 const GIT_TIMEOUT = 20_000;
 const MAX_FILES = 10;
@@ -52,10 +54,10 @@ export async function fullDiff(cwd: string): Promise<string> {
 }
 
 /**
- * Changed .py files (relative to cwd): git diff --name-only HEAD plus untracked files.
- * Max 10 files; files over 50 KB and deleted files are skipped.
+ * Changed source files (relative to cwd) in the enabled languages: git diff --name-only HEAD
+ * plus untracked files. Skips node_modules/dist/build/..., files over 50 KB and deleted files. Max 10.
  */
-export async function changedPythonFiles(cwd: string): Promise<string[]> {
+export async function changedFiles(cwd: string, languages: Language[]): Promise<string[]> {
   if (!(await isGitRepo(cwd))) {
     return [];
   }
@@ -68,7 +70,8 @@ export async function changedPythonFiles(cwd: string): Promise<string[]> {
 
   const result: string[] = [];
   for (const file of new Set([...lines(diff.stdout), ...lines(untracked.stdout)])) {
-    if (!file.toLowerCase().endsWith(".py")) {
+    const lang = languageForPath(file);
+    if (!lang || !languages.includes(lang) || isSkippedPath(file)) {
       continue;
     }
     let size: number;
@@ -92,4 +95,23 @@ export async function changedPythonFiles(cwd: string): Promise<string[]> {
     }
   }
   return result;
+}
+
+/** Commit info for the request, or undefined when not in a git repo. */
+export async function gitInfo(cwd: string): Promise<GitInfo | undefined> {
+  if (!(await isGitRepo(cwd))) {
+    return undefined;
+  }
+  const [commit, branch, message, status] = await Promise.all([
+    runCommand("git", ["rev-parse", "--short", "HEAD"], cwd, GIT_TIMEOUT),
+    runCommand("git", ["rev-parse", "--abbrev-ref", "HEAD"], cwd, GIT_TIMEOUT),
+    runCommand("git", ["log", "-1", "--pretty=%s"], cwd, GIT_TIMEOUT),
+    runCommand("git", ["status", "--porcelain"], cwd, GIT_TIMEOUT),
+  ]);
+  return {
+    commit: commit.ok ? commit.stdout.trim() : "",
+    branch: branch.ok ? branch.stdout.trim() : "",
+    commit_message: message.ok ? message.stdout.trim() : "",
+    has_uncommitted_changes: status.ok && status.stdout.trim().length > 0,
+  };
 }

@@ -2,9 +2,10 @@
   "name": "patchproof",
   "displayName": "PatchProof",
   "description": "Catch when your AI coding assistant goes out of scope, makes things up, breaks tests or adds security holes.",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "publisher": "patchproof-team",
   "license": "MIT",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/REPLACE-ME/patchproof.git"
@@ -24,9 +25,14 @@
     "configuration": {
       "title": "PatchProof",
       "properties": {
+        "patchproof.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Turn PatchProof on or off. When off, nothing is scanned on save; manual commands still work."
+        },
         "patchproof.apiUrl": {
           "type": "string",
-          "default": "https://REPLACE-ME.emergent.host",
+          "default": "https://ai-patch-check.emergent.host",
           "description": "Base URL of the PatchProof server, no trailing slash."
         },
         "patchproof.projectName": {
@@ -39,53 +45,62 @@
           "default": true,
           "description": "Automatically scan a file when it is saved."
         },
+        "patchproof.languages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["python", "javascript", "typescript", "java", "cpp", "c"]
+          },
+          "default": ["python", "javascript", "typescript", "java", "cpp", "c"],
+          "description": "Languages PatchProof scans."
+        },
         "patchproof.runSemgrep": {
           "type": "boolean",
-          "default": true,
-          "description": "Run Semgrep security checks during scans (if installed)."
+          "default": false,
+          "description": "Also run Semgrep locally and send its results (the server already runs security checks)."
         },
         "patchproof.runRuff": {
           "type": "boolean",
-          "default": true,
-          "description": "Run Ruff lint checks on Python files during scans (if installed)."
+          "default": false,
+          "description": "Also run Ruff locally on Python files and send its results (the server already runs it)."
+        },
+        "patchproof.testCommand": {
+          "type": "string",
+          "default": "auto",
+          "description": "Test command. \"auto\" detects pytest, npm test, Maven, Gradle or CTest. Any other value is run as-is."
         },
         "patchproof.pytestCommand": {
           "type": "string",
           "default": "python -m pytest -q --tb=short -p no:cacheprovider",
-          "description": "Command used to run tests during a Deep Scan."
+          "description": "Command used for Python tests when patchproof.testCommand is \"auto\"."
+        },
+        "patchproof.runTestsOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also run tests during the quick scan on save."
         }
       }
     },
     "commands": [
+      { "command": "patchproof.toggle", "title": "Turn PatchProof on/off", "category": "PatchProof" },
+      { "command": "patchproof.setRequest", "title": "Set what I asked the AI", "category": "PatchProof" },
+      { "command": "patchproof.scanFile", "title": "Scan current file", "category": "PatchProof" },
+      { "command": "patchproof.deepScan", "title": "Deep Scan (all changes + tests)", "category": "PatchProof" },
+      { "command": "patchproof.showResults", "title": "Show last results", "category": "PatchProof" },
+      { "command": "patchproof.copyPrompt", "title": "Copy correction prompt", "category": "PatchProof" },
+      { "command": "patchproof.applyAllFixes", "title": "Review all fixes one by one", "category": "PatchProof" },
+      { "command": "patchproof.history", "title": "Scan history", "category": "PatchProof" },
+      { "command": "patchproof.clearHistory", "title": "Clear scan history", "category": "PatchProof" },
+      { "command": "patchproof.clearDismissed", "title": "Restore all dismissed findings", "category": "PatchProof" },
+      { "command": "patchproof.connect", "title": "Connect account", "category": "PatchProof" },
+      { "command": "patchproof.disconnect", "title": "Disconnect account", "category": "PatchProof" },
+      { "command": "patchproof.openDashboard", "title": "Open dashboard", "category": "PatchProof" }
+    ],
+    "keybindings": [
       {
         "command": "patchproof.setRequest",
-        "title": "Set what I asked the AI",
-        "category": "PatchProof"
-      },
-      {
-        "command": "patchproof.scanFile",
-        "title": "Scan current file",
-        "category": "PatchProof"
-      },
-      {
-        "command": "patchproof.deepScan",
-        "title": "Deep Scan (all changes + tests)",
-        "category": "PatchProof"
-      },
-      {
-        "command": "patchproof.showResults",
-        "title": "Show last results",
-        "category": "PatchProof"
-      },
-      {
-        "command": "patchproof.copyPrompt",
-        "title": "Copy correction prompt",
-        "category": "PatchProof"
-      },
-      {
-        "command": "patchproof.openDashboard",
-        "title": "Open dashboard",
-        "category": "PatchProof"
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p"
       }
     ]
   },

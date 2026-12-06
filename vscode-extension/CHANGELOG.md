@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0
+
+- On/off switch (`patchproof.enabled`, "Turn PatchProof on/off"), On/Off status bar, quick menu on status bar click, one-time welcome message.
+- Connect / Disconnect account: key stored in VS Code secret storage and sent as `X-PatchProof-Key`; handles 401 and 429.
+- Ctrl+Alt+P / Cmd+Alt+P for "Set what I asked the AI"; tooltip shows the request.
+- Languages: Python, JavaScript, TypeScript, Java, C++, C (`patchproof.languages`); `language` on every file; ESLint when configured.
+- Semgrep and Ruff now off by default (the server runs them).
+- Tests for each language (`patchproof.testCommand: auto`, `runTestsOnSave`), sent as `tool_results.tests`; one-time install offer.
+- Commit info (`git`) on every request.
+- "Send to AI chat" for the correction prompt.
+- Fix previews (CodeLens, Quick Fix, diff view), applied only after Accept and only if the lines still match the scan; "Review all fixes one by one".
+- Dismiss findings with a reason; remembered across scans; restore one or all.
+- Scan history (last 50) with a quick pick and a History tab; clear history.
+- New default server: https://ai-patch-check.emergent.host. New icon.
+
 ## 0.4.0
 
 - Results UI: inline diagnostics, status bar verdict, warning notification with "Copy correction prompt" / "View results".

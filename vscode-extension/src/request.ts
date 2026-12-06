@@ -11,7 +11,7 @@ export async function promptForRequest(context: vscode.ExtensionContext): Promis
   const value = await vscode.window.showInputBox({
     title: "PatchProof",
     prompt: REQUEST_PROMPT,
-    placeHolder: "e.g. Add a logout button to the header",
+    placeHolder: "e.g. Add a dark mode toggle to settings",
     value: current,
     ignoreFocusOut: true,
   });
