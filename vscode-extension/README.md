@@ -4,7 +4,7 @@ Catch when your AI coding assistant goes out of scope, makes things up, breaks t
 
 PatchProof checks the changes your AI assistant makes against what you actually asked it to do, and reports anything suspicious.
 
-> Status: 0.2.0. Deep Scan works locally. Scan current file, Show last results and Copy correction prompt still show "Coming soon".
+> Status: 0.3.0. Quick scan and Deep Scan send results to the PatchProof server. Show last results and Copy correction prompt still show "Coming soon".
 
 ## Commands
 
@@ -13,8 +13,8 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type "PatchProof":
 | Command | What it does |
 |---|---|
 | PatchProof: Set what I asked the AI | Saves your request for this workspace. Changes are checked against it. |
-| PatchProof: Scan current file | Scans the open file (coming soon). |
-| PatchProof: Deep Scan (all changes + tests) | Checks all changed files with Semgrep and Ruff and runs your tests (see below). |
+| PatchProof: Scan current file | Quick-scans the open Python file. |
+| PatchProof: Deep Scan (all changes + tests) | Checks all changed Python files with Ruff and Semgrep, runs your tests and sends everything to the server. |
 | PatchProof: Show last results | Shows the latest scan results (coming soon). |
 | PatchProof: Copy correction prompt | Copies a prompt you can give your AI to fix the issues (coming soon). |
 | PatchProof: Open dashboard | Opens `<apiUrl>/dashboard` in your browser. |
@@ -22,23 +22,15 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type "PatchProof":
 The **$(shield) PatchProof** item on the left of the status bar runs "Show last results".
 All activity is logged in the **PatchProof** output channel (View → Output → PatchProof).
 
-## Deep Scan
+## How scanning works
 
-Runs on your machine (nothing is sent to the server yet):
+Python files only. Results are sent to the PatchProof server at `<apiUrl>/api/scan`.
 
-1. **Changed files** — uses git: everything changed since the last commit (`git diff HEAD`) plus new untracked files (respecting `.gitignore`). Deleted files are skipped. If the folder is not a git repo, the whole workspace is scanned. If the repo has no commits yet, all files count as changed.
-2. **Security (Semgrep)** — `semgrep scan --config p/default --metrics off` on the changed files. Needs `pip install semgrep` and internet access to download the rules.
-3. **Lint (Ruff)** — `ruff check` on the changed `.py` files. Uses `ruff`, or `python -m ruff` if it's not on PATH. Needs `pip install ruff`.
-4. **Tests** — runs `patchproof.pytestCommand` in the workspace folder. Needs pytest.
-
-Results:
-- Semgrep and Ruff findings appear in the **Problems** panel (source "PatchProof (semgrep/ruff)").
-- A full report (your request, changed files, diff stat, findings, failing tests and output tail) is written to the PatchProof output channel.
-- A notification summarises the counts, with "Show details" and "Open Problems" buttons.
-- Results are saved per workspace for "Show last results".
-
-A missing tool is reported as "not-installed" and doesn't stop the rest of the scan. If you haven't set your request yet, Deep Scan asks for it first.
-Time limits: Semgrep 5 min, Ruff 2 min, tests 10 min.
+- **Quick scan** (on save, debounced 2 s per file, or "Scan current file"): the file content, `git diff HEAD -- <file>`, `ruff check` (20 s) and `semgrep --config p/python` (60 s). No tests.
+- **Deep Scan**: up to 10 changed `.py` files (from `git diff --name-only HEAD` plus untracked files, each 50 KB or less), the full `git diff HEAD`, ruff and semgrep on those files, and your `patchproof.pytestCommand` (120 s).
+- Only one scan runs at a time. If a scan is already running, only the newest queued scan runs after it.
+- A missing tool (ruff / semgrep / pytest / git) is reported once per session and the scan continues without it. Install them with `pip install semgrep ruff pytest`.
+- If the server can't be reached, you'll see a message asking you to check `patchproof.apiUrl`. Details are in the PatchProof output channel.
 
 ## Settings
 

@@ -1,45 +1,10 @@
 import * as vscode from "vscode";
 import { getConfig } from "./config";
-import { runDeepScan } from "./deepScan";
 import { initLog, log } from "./log";
+import { NOT_PROVIDED, promptForRequest } from "./request";
+import { deepScan, enqueueScan, quickScan, scheduleQuickScanOnSave } from "./scan";
 
-export const USER_REQUEST_KEY = "patchproof.userRequest";
-const REQUEST_PROMPT = "What did you ask your AI to do?";
-const NOT_PROVIDED = "(not provided)";
-
-/** Opens the request input box pre-filled with the saved value. Returns undefined if cancelled. */
-async function promptForRequest(context: vscode.ExtensionContext): Promise<string | undefined> {
-  const current = context.workspaceState.get<string>(USER_REQUEST_KEY, "");
-  const value = await vscode.window.showInputBox({
-    title: "PatchProof",
-    prompt: REQUEST_PROMPT,
-    placeHolder: "e.g. Add a logout button to the header",
-    value: current,
-    ignoreFocusOut: true,
-  });
-  if (value === undefined) {
-    log("Request input cancelled.");
-    return undefined;
-  }
-  const trimmed = value.trim();
-  await context.workspaceState.update(USER_REQUEST_KEY, trimmed);
-  log(`Saved user request: "${trimmed}"`);
-  return trimmed;
-}
-
-/**
- * Returns the saved user request. If none is saved, asks for it;
- * if the user cancels (or leaves it empty), returns "(not provided)".
- */
-export async function getUserRequest(context: vscode.ExtensionContext): Promise<string> {
-  const saved = context.workspaceState.get<string>(USER_REQUEST_KEY, "").trim();
-  if (saved) {
-    return saved;
-  }
-  log("No user request saved yet; asking for it.");
-  const entered = await promptForRequest(context);
-  return entered ? entered : NOT_PROVIDED;
-}
+export { getUserRequest, USER_REQUEST_KEY } from "./request";
 
 function comingSoon(commandName: string): void {
   log(`Command "${commandName}" invoked (coming soon).`);
@@ -49,9 +14,6 @@ function comingSoon(commandName: string): void {
 export function activate(context: vscode.ExtensionContext): void {
   initLog(context);
   log("Activating PatchProof...");
-
-  const diagnostics = vscode.languages.createDiagnosticCollection("patchproof");
-  context.subscriptions.push(diagnostics);
 
   const cfg = getConfig();
   log(
@@ -79,12 +41,25 @@ export function activate(context: vscode.ExtensionContext): void {
       void vscode.window.showInformationMessage(`PatchProof will check changes against: ${shown}`);
     }),
 
-    vscode.commands.registerCommand("patchproof.scanFile", () => comingSoon("Scan current file")),
-    vscode.commands.registerCommand("patchproof.deepScan", async () => {
-      log('Command "Deep Scan (all changes + tests)" invoked.');
-      const request = await getUserRequest(context);
-      await runDeepScan(context, diagnostics, request);
+    vscode.commands.registerCommand("patchproof.scanFile", () => {
+      log('Command "Scan current file" invoked.');
+      const doc = vscode.window.activeTextEditor?.document;
+      if (!doc) {
+        void vscode.window.showInformationMessage("PatchProof: open a Python file to scan.");
+        return;
+      }
+      if (doc.languageId !== "python") {
+        void vscode.window.showInformationMessage("PatchProof: the quick scan only works on Python files.");
+        return;
+      }
+      enqueueScan(() => quickScan(context, doc), `quick scan of ${doc.fileName}`);
     }),
+
+    vscode.commands.registerCommand("patchproof.deepScan", () => {
+      log('Command "Deep Scan (all changes + tests)" invoked.');
+      enqueueScan(() => deepScan(context), "deep scan");
+    }),
+
     vscode.commands.registerCommand("patchproof.showResults", () => comingSoon("Show last results")),
     vscode.commands.registerCommand("patchproof.copyPrompt", () =>
       comingSoon("Copy correction prompt")
@@ -100,6 +75,8 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showWarningMessage(`PatchProof: could not open ${url}`);
       }
     }),
+
+    vscode.workspace.onDidSaveTextDocument((doc) => scheduleQuickScanOnSave(context, doc)),
 
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("patchproof")) {

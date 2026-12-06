@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Quick scan (on save, debounced 2 s, and "Scan current file") and Deep Scan now collect files, git diff and ruff / semgrep / pytest results and POST them to `<apiUrl>/api/scan`.
+- One scan at a time; only the latest queued scan runs next.
+- Missing tools are reported once per session.
+- Replaced the 0.2.0 local-only Deep Scan (Problems panel / saved results); the results UI comes in the next step.
+
 ## 0.2.0
 
 - Deep Scan: finds changed files with git (or the whole workspace if it isn't a repo), runs Semgrep and Ruff on them and runs the configured pytest command.
