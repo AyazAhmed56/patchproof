@@ -30,6 +30,15 @@ Mongo collection `scans`: scan_id (10-char a-z0-9, unique), created_at (UTC), re
 - GET /api/scans (login): own scans, filters project_name, source, verdict, since, q, page, page_size -> {items,total,page,page_size}. Optional request fields git_commit, git_branch, git_commit_message.
 - /api/me (GET/PATCH name, DELETE account = scans + keys + users doc + Clerk user), /api/me/key (GET info, POST generate), /api/me/stats?tz= (totals, safe_rate, last_scan_at, 14-day activity by verdict, projects).
 
+## Hardening + multi-language (latest)
+- Body > 1 MB -> 413 (Content-Length check, server.py middleware). Unhandled errors -> 500 {"detail": "Something went wrong, please try again."}, logged server-side (path only).
+- Caps: 10 files, 50k chars/file, 30k diff, 4k test output (pytest/tests), 2k user_request. Paths with ".." or leading "/" -> 400. Scan IDs = token_urlsafe(12) (16 chars). 429 detail "Too many scans, try again in a minute."
+- Optional request fields: files[].language (guessed from extension), tool_results.lint {tool, output}, tool_results.tests (treated like pytest, wins over it), git {commit, branch, commit_message, has_uncommitted_changes} (stored + returned; flat git_* still accepted).
+- lib/server_tools.py: writes files to a temp dir, runs semgrep (p/python|javascript|typescript|java|c, 60 s) and ruff (--isolated, 20 s) unless the request sent them; F821 -> hallucination/medium; other ruff -> AI context. Temp dir always removed.
+- lib/package_check.py: PyPI + npm (imports/require/package.json) + OSV (PyPI, npm, Maven from pom.xml).
+- AI prompt: tagged <user_request>/<user_code path language>/<git_diff>/<tool_output>, numbered lines; findings validated (file in sent files, line in range, valid category/severity) and `fix` {file,start_line,end_line,replacement} range-checked; "Prompt injection attempt" forced to security/medium. Verdict always server-computed.
+- Login attempt limits are Clerk's own (not configurable in app code).
+
 ## Config (backend/.env placeholders)
 GEMINI_API_KEY, GEMINI_MODEL, PUBLIC_APP_URL. Clerk keys are platform-managed.
 

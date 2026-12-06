@@ -8,6 +8,7 @@ from lib.db import db
 
 PER_MINUTE = 20
 PER_DAY = 300
+TOO_MANY = "Too many scans, try again in a minute."
 
 
 async def check_scan_rate(key: str) -> None:
@@ -18,8 +19,8 @@ async def check_scan_rate(key: str) -> None:
     now = datetime.now(timezone.utc)
     last_minute = await db.scan_rate.count_documents({"key": key, "at": {"$gte": now - timedelta(minutes=1)}})
     if last_minute >= PER_MINUTE:
-        raise HTTPException(429, f"Too many scans: the limit is {PER_MINUTE} per minute. Please wait a minute and try again.")
+        raise HTTPException(429, TOO_MANY)
     last_day = await db.scan_rate.count_documents({"key": key, "at": {"$gte": now - timedelta(days=1)}})
     if last_day >= PER_DAY:
-        raise HTTPException(429, f"Daily scan limit reached ({PER_DAY} per day). Please try again tomorrow.")
+        raise HTTPException(429, TOO_MANY)
     await db.scan_rate.insert_one({"key": key, "at": now})

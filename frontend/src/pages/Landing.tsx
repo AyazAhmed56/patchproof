@@ -165,6 +165,9 @@ export default function Landing() {
             <p className="mt-6 max-w-lg text-xs leading-relaxed text-muted-foreground" data-testid="hero-compat-note">
               Works with code from Copilot, Cursor, Claude, ChatGPT and Emergent. Runs in VS Code, Cursor and Windsurf.
             </p>
+            <p className="mt-2 font-mono text-xs text-safe" data-testid="hero-languages-note">
+              Supports Python, JavaScript, TypeScript, Java and C/C++
+            </p>
           </div>
           <HeroPreview />
         </div>

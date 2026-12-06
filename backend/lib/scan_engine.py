@@ -1,10 +1,12 @@
 """Runs step A (package check), B (tool results) and C (AI review), then merges them into one verdict."""
 
+import asyncio
 import logging
 from dataclasses import dataclass
 
 from lib.ai_review import review_with_ai
 from lib.package_check import check_packages
+from lib.server_tools import ServerTools, run_server_tools
 from lib.tool_findings import tool_findings
 from models.scan import Counts, FileInput, Finding, Scope, ToolResults
 
@@ -40,20 +42,35 @@ def fallback_correction_prompt(findings: list[Finding]) -> str:
     return "\n".join(lines)
 
 
+async def _safe_package_check(files: list[FileInput]) -> list[Finding]:
+    try:
+        return await check_packages(files)
+    except Exception:  # the package check must never fail the scan
+        logger.exception("Package check failed; continuing without it")
+        return []
+
+
+async def _safe_server_tools(files: list[FileInput], tool_results: ToolResults | None) -> ServerTools:
+    try:
+        return await run_server_tools(files, tool_results)
+    except Exception:  # Semgrep/Ruff must never fail the scan
+        logger.exception("Server Semgrep/Ruff failed; continuing without them")
+        return ServerTools()
+
+
 async def run_engine(
     user_request: str,
     files: list[FileInput],
     git_diff: str | None,
     tool_results: ToolResults | None,
 ) -> EngineResult:
-    try:
-        package = await check_packages(files)
-    except Exception:  # the package check must never fail the scan
-        logger.exception("Package check failed; continuing without it")
-        package = []
-    detected = package + tool_findings(tool_results)
+    package, server = await asyncio.gather(_safe_package_check(files), _safe_server_tools(files, tool_results))
+    # Server Semgrep/Ruff output fills in only what the request didn't already send.
+    updates = {k: v for k, v in {"semgrep": server.semgrep, "ruff": server.ruff_context}.items() if v}
+    effective = (tool_results or ToolResults()).model_copy(update=updates)
+    detected = package + server.findings + tool_findings(effective)
 
-    review = await review_with_ai(user_request, files, git_diff, tool_results, detected)
+    review = await review_with_ai(user_request, files, git_diff, effective, detected)
     if review is None:
         scope = Scope(status="unknown", summary=AI_UNAVAILABLE)
         summary, ai_findings, correction = AI_UNAVAILABLE, [], ""

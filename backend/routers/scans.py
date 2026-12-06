@@ -7,7 +7,6 @@ PATCH /api/scans/{scan_id}/share, GET /api/stats (public totals).
 import os
 import re
 import secrets
-import string
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -15,11 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from clerk_auth import require_user
 from lib.auth import client_ip, optional_user_id, user_id_from_api_key
 from lib.db import db
+from lib.languages import language_of
 from lib.rate_limit import check_scan_rate
 from lib.scan_engine import run_engine
+from lib.server_tools import safe_relative_path
 from models.scan import (
     DeleteResult,
     FileInput,
+    GitInfo,
     ScanDetail,
     ScanListItem,
     ScanPage,
@@ -36,17 +38,18 @@ router = APIRouter()
 MAX_FILES = 10
 MAX_FILE_CHARS = 50_000
 MAX_DIFF_CHARS = 30_000
-SCAN_ID_ALPHABET = string.ascii_lowercase + string.digits
-SCAN_ID_LENGTH = 10
+MAX_TEST_OUTPUT_CHARS = 4_000
+MAX_REQUEST_CHARS = 2_000
+SCAN_ID_BYTES = 12  # token_urlsafe(12) -> 16 URL-safe characters, not guessable
 EXTENSION_KEY_REQUIRED = "Connect your PatchProof account: run 'PatchProof: Connect account' in VS Code."
 LIST_PROJECTION = {
     "_id": 0, "scan_id": 1, "project_name": 1, "source": 1, "verdict": 1, "counts": 1, "user_request": 1,
-    "created_at": 1, "git_commit": 1, "git_branch": 1, "git_commit_message": 1,
+    "created_at": 1, "git_commit": 1, "git_branch": 1, "git_commit_message": 1, "git": 1,
 }
 
 
 def _new_scan_id() -> str:
-    return "".join(secrets.choice(SCAN_ID_ALPHABET) for _ in range(SCAN_ID_LENGTH))
+    return secrets.token_urlsafe(SCAN_ID_BYTES)
 
 
 def _report_url(scan_id: str) -> str:
@@ -79,21 +82,44 @@ async def create_scan(req: ScanRequest, request: Request) -> ScanResult:
             raise HTTPException(401, EXTENSION_KEY_REQUIRED)
         owner_id = await optional_user_id(request)
 
-    user_request = (req.user_request or "").strip()
+    user_request = (req.user_request or "").strip()[:MAX_REQUEST_CHARS]
     if not user_request:
         raise HTTPException(400, "user_request is required: describe what you asked your AI coding assistant to do.")
     if not req.files:
         raise HTTPException(400, "files is required: send at least one {path, content} item.")
     if len(req.files) > MAX_FILES:
         raise HTTPException(400, f"Too many files: send at most {MAX_FILES} (got {len(req.files)}).")
+    for f in req.files:
+        if safe_relative_path(f.path) is None:
+            raise HTTPException(400, f"Invalid file path: {f.path[:200]!r}. Use a relative path without '..'.")
 
     await check_scan_rate(f"user:{owner_id}" if owner_id else f"ip:{client_ip(request)}")
 
-    files = [FileInput(path=f.path, content=f.content[:MAX_FILE_CHARS]) for f in req.files]
+    files = [
+        FileInput(path=f.path, content=f.content[:MAX_FILE_CHARS], language=language_of(f))  # type: ignore[arg-type]
+        for f in req.files
+    ]
     git_diff = (req.git_diff or "")[:MAX_DIFF_CHARS] or None
     project_name = (req.project_name or "").strip() or "playground"
+    tool_results = req.tool_results
+    if tool_results:
+        # Cap test output; copies keep the caller's object untouched.
+        updates = {
+            name: getattr(tool_results, name).model_copy(update={"output": getattr(tool_results, name).output[:MAX_TEST_OUTPUT_CHARS]})
+            for name in ("pytest", "tests")
+            if getattr(tool_results, name) is not None
+        }
+        tool_results = tool_results.model_copy(update=updates)
+    # `git` object wins; the older flat git_* fields still work.
+    git = GitInfo(
+        commit=_clip(req.git.commit if req.git and req.git.commit else req.git_commit, 64),
+        branch=_clip(req.git.branch if req.git and req.git.branch else req.git_branch, 200),
+        commit_message=_clip(req.git.commit_message if req.git and req.git.commit_message else req.git_commit_message, 500),
+        has_uncommitted_changes=req.git.has_uncommitted_changes if req.git else None,
+    )
+    has_git = any(v is not None for v in git.model_dump().values())
 
-    result = await run_engine(user_request, files, git_diff, req.tool_results)
+    result = await run_engine(user_request, files, git_diff, tool_results)
 
     scan_id = _new_scan_id()
     await db.scans.insert_one(
@@ -108,10 +134,11 @@ async def create_scan(req: ScanRequest, request: Request) -> ScanResult:
             "user_request": user_request,
             "files": [f.model_dump() for f in files],
             "git_diff": git_diff,
-            "git_commit": _clip(req.git_commit, 64),
-            "git_branch": _clip(req.git_branch, 200),
-            "git_commit_message": _clip(req.git_commit_message, 500),
-            "tool_results": req.tool_results.model_dump() if req.tool_results else None,
+            "git": git.model_dump() if has_git else None,
+            "git_commit": git.commit,
+            "git_branch": git.branch,
+            "git_commit_message": git.commit_message,
+            "tool_results": tool_results.model_dump() if tool_results else None,
             # result
             "verdict": result.verdict,
             "summary": result.summary,

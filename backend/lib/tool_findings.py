@@ -66,4 +66,5 @@ def pytest_findings(pytest: PytestResult | None) -> list[Finding]:
 def tool_findings(tool_results: ToolResults | None) -> list[Finding]:
     if tool_results is None:
         return []
-    return semgrep_findings(tool_results.semgrep) + pytest_findings(tool_results.pytest)
+    # tests (any framework) is treated exactly like pytest and wins when both are sent.
+    return semgrep_findings(tool_results.semgrep) + pytest_findings(tool_results.tests or tool_results.pytest)

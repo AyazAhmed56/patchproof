@@ -54,6 +54,17 @@ function FindingItem({ finding }: { finding: Finding }) {
           {finding.suggested_fix}
         </pre>
       )}
+      {finding.fix && (
+        <div className="mt-3" data-testid={`finding-${finding.id}-code-fix`}>
+          <p className="text-xs font-medium text-safe">
+            Suggested change (lines {finding.fix.start_line}-{finding.fix.end_line})
+            {finding.fix.file && finding.fix.file !== finding.file ? ` in ${finding.fix.file}` : ""}
+          </p>
+          <pre className="mt-1.5 overflow-x-auto rounded-md border border-safe/30 bg-background p-3 font-mono text-xs leading-relaxed whitespace-pre text-foreground">
+            {finding.fix.replacement}
+          </pre>
+        </div>
+      )}
     </li>
   );
 }

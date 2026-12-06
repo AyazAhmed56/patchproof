@@ -9,8 +9,17 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Panel } from "@/components/common";
 import Results from "@/components/Results";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, apiPost } from "@/lib/api";
-import type { ScanRequest, ScanResult } from "@/lib/types";
+import type { Language, ScanRequest, ScanResult } from "@/lib/types";
+
+const LANGUAGES: { value: Language; label: string; file: string }[] = [
+  { value: "python", label: "Python", file: "app.py" },
+  { value: "javascript", label: "JavaScript", file: "app.js" },
+  { value: "typescript", label: "TypeScript", file: "app.ts" },
+  { value: "java", label: "Java", file: "Main.java" },
+  { value: "cpp", label: "C++", file: "main.cpp" },
+];
 
 interface Sample {
   id: string;
@@ -84,8 +93,14 @@ export default function Playground() {
   const queryClient = useQueryClient();
   const { isSignedIn } = useAuth();
   const [request, setRequest] = useState("");
+  const [language, setLanguage] = useState<Language>("python");
   const [fileName, setFileName] = useState("app.py");
   const [code, setCode] = useState("");
+
+  const changeLanguage = (next: Language) => {
+    setLanguage(next);
+    setFileName(LANGUAGES.find((l) => l.value === next)?.file ?? "app.py");
+  };
 
   const scan = useMutation({
     mutationFn: (body: ScanRequest) => apiPost<ScanResult>("/scan", body),
@@ -105,12 +120,13 @@ export default function Playground() {
       source: "playground",
       project_name: "playground",
       user_request: request,
-      files: [{ path: fileName.trim() || "app.py", content: code }],
+      files: [{ path: fileName.trim() || "app.py", content: code, language }],
     });
   };
 
   const loadSample = (sample: Sample) => {
     setRequest(sample.request);
+    setLanguage("python"); // all samples are Python
     setFileName(sample.fileName);
     setCode(sample.code);
     scan.reset();
@@ -141,15 +157,32 @@ export default function Playground() {
                 data-testid="playground-request-input"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="pp-file">File name</Label>
-              <Input
-                id="pp-file"
-                value={fileName}
-                onChange={(e) => setFileName(e.target.value)}
-                className="font-mono text-sm"
-                data-testid="playground-filename-input"
-              />
+            <div className="grid gap-4 sm:grid-cols-[180px_1fr]">
+              <div className="space-y-2">
+                <Label>Language</Label>
+                <Select value={language} onValueChange={(v: string) => changeLanguage(v as Language)}>
+                  <SelectTrigger className="w-full" data-testid="playground-language-select">
+                    <SelectValue>{(v) => LANGUAGES.find((l) => l.value === v)?.label ?? "Python"}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LANGUAGES.map((l) => (
+                      <SelectItem key={l.value} value={l.value} data-testid={`playground-language-option-${l.value}`}>
+                        {l.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="pp-file">File name</Label>
+                <Input
+                  id="pp-file"
+                  value={fileName}
+                  onChange={(e) => setFileName(e.target.value)}
+                  className="font-mono text-sm"
+                  data-testid="playground-filename-input"
+                />
+              </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="pp-code">Code the AI wrote</Label>

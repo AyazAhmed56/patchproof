@@ -10,11 +10,13 @@ Severity = Literal["critical", "high", "medium", "low"]
 ScopeStatus = Literal["in_scope", "out_of_scope", "unknown"]
 Verdict = Literal["safe", "needs_review", "unsafe"]
 Source = Literal["extension", "playground"]
+Language = Literal["python", "javascript", "typescript", "java", "cpp", "c"]
 
 
 class FileInput(BaseModel):
     path: str
     content: str = ""
+    language: Language | None = None  # guessed from the extension when missing
 
 
 class PytestResult(BaseModel):
@@ -25,10 +27,29 @@ class PytestResult(BaseModel):
     output: str = ""
 
 
+class TestsResult(PytestResult):
+    framework: Literal["pytest", "npm", "maven", "gradle", "ctest", "custom"] = "custom"
+    command: str = ""
+
+
+class LintResult(BaseModel):
+    tool: Literal["ruff", "eslint"]
+    output: str = ""
+
+
 class ToolResults(BaseModel):
     ruff: str | None = None
     semgrep: str | None = None
     pytest: PytestResult | None = None
+    lint: LintResult | None = None
+    tests: TestsResult | None = None  # preferred over pytest when both are sent
+
+
+class GitInfo(BaseModel):
+    commit: str | None = None
+    branch: str | None = None
+    commit_message: str | None = None
+    has_uncommitted_changes: bool | None = None
 
 
 class ScanRequest(BaseModel):
@@ -43,6 +64,14 @@ class ScanRequest(BaseModel):
     git_commit: str | None = None
     git_branch: str | None = None
     git_commit_message: str | None = None
+    git: GitInfo | None = None
+
+
+class Fix(BaseModel):
+    file: str
+    start_line: int
+    end_line: int
+    replacement: str
 
 
 class Finding(BaseModel):
@@ -54,6 +83,7 @@ class Finding(BaseModel):
     title: str
     explanation: str = ""
     suggested_fix: str = ""
+    fix: Fix | None = None
 
 
 class Scope(BaseModel):
@@ -91,6 +121,7 @@ class ScanDetail(ScanResult):
     git_commit: str | None = None
     git_branch: str | None = None
     git_commit_message: str | None = None
+    git: GitInfo | None = None
 
 
 class ScanListItem(BaseModel):
@@ -104,6 +135,7 @@ class ScanListItem(BaseModel):
     git_commit: str | None = None
     git_branch: str | None = None
     git_commit_message: str | None = None
+    git: GitInfo | None = None
 
 
 class ScanPage(BaseModel):

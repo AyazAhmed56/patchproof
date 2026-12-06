@@ -5,10 +5,12 @@ export type Severity = "critical" | "high" | "medium" | "low";
 export type ScopeStatus = "in_scope" | "out_of_scope" | "unknown";
 export type Verdict = "safe" | "needs_review" | "unsafe";
 export type Source = "extension" | "playground";
+export type Language = "python" | "javascript" | "typescript" | "java" | "cpp" | "c";
 
 export interface FileInput {
   path: string;
   content: string;
+  language?: Language | null;
 }
 
 export interface PytestResult {
@@ -19,10 +21,29 @@ export interface PytestResult {
   output: string;
 }
 
+export interface TestsResult extends PytestResult {
+  framework: "pytest" | "npm" | "maven" | "gradle" | "ctest" | "custom";
+  command: string;
+}
+
+export interface LintResult {
+  tool: "ruff" | "eslint";
+  output: string;
+}
+
 export interface ToolResults {
   ruff?: string | null;
   semgrep?: string | null;
   pytest?: PytestResult | null;
+  lint?: LintResult | null;
+  tests?: TestsResult | null;
+}
+
+export interface GitObject {
+  commit: string | null;
+  branch: string | null;
+  commit_message: string | null;
+  has_uncommitted_changes: boolean | null;
 }
 
 export interface ScanRequest {
@@ -35,6 +56,14 @@ export interface ScanRequest {
   git_commit?: string | null;
   git_branch?: string | null;
   git_commit_message?: string | null;
+  git?: Partial<GitObject> | null;
+}
+
+export interface Fix {
+  file: string;
+  start_line: number;
+  end_line: number;
+  replacement: string;
 }
 
 export interface Finding {
@@ -46,6 +75,7 @@ export interface Finding {
   title: string;
   explanation: string;
   suggested_fix: string;
+  fix?: Fix | null;
 }
 
 export interface Scope {
@@ -76,6 +106,7 @@ export interface GitInfo {
   git_commit: string | null;
   git_branch: string | null;
   git_commit_message: string | null;
+  git?: GitObject | null;
 }
 
 export interface ScanDetail extends ScanResult, GitInfo {
