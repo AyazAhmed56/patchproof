@@ -1,5 +1,5 @@
 // Fill these in later.
-const VSIX_DOWNLOAD_URL = "#";
+const VSIX_DOWNLOAD_URL = "https://github.com/taiba0791/patchproof/releases/latest/download/patchproof.vsix";
 const GITHUB_URL = "#";
 const DEMO_VIDEO_URL = "";
 
