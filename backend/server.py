@@ -72,6 +72,16 @@ api_router.include_router(scans_router)
 # Signed-in user's profile, VS Code key and personal stats: /api/me, /api/me/key, /api/me/stats
 api_router.include_router(me_router)
 
+@api_router.get("/health")
+async def api_health():
+    return {"status": "ok"}
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
 # Include the router in the main app
 app.include_router(api_router)
 app.include_router(clerk_router)  # /api/clerk/config and /api/__clerk/*
