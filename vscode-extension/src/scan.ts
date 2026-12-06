@@ -6,6 +6,7 @@ import { changedPythonFiles, diffForFile, fullDiff } from "./git";
 import { log } from "./log";
 import { getUserRequest } from "./request";
 import { runCommand, runShellCommand, warnNotInstalled } from "./tools";
+import { showScanResult } from "./ui";
 
 const RUFF_TIMEOUT = 20_000;
 const SEMGREP_TIMEOUT = 60_000;
@@ -51,23 +52,48 @@ export interface ScanRequest {
   };
 }
 
-/** Server response; only the fields used here are typed, the rest is kept as-is. */
+export type Verdict = "safe" | "needs_review" | "unsafe";
+export type Category = "scope" | "hallucination" | "regression" | "security" | "dependency";
+export type Severity = "critical" | "high" | "medium" | "low";
+
+export interface Finding {
+  id: string;
+  category: Category;
+  severity: Severity;
+  file: string;
+  /** 1-based, or null when the finding is not tied to a line. */
+  line: number | null;
+  title: string;
+  explanation: string;
+  suggested_fix: string;
+}
+
+/** Response of POST /api/scan. */
 export interface ScanResponse {
-  verdict?: string;
-  findings?: unknown[];
-  [key: string]: unknown;
+  scan_id: string;
+  report_url: string;
+  verdict: Verdict;
+  summary: string;
+  scope: {
+    status: "in_scope" | "out_of_scope" | "unknown";
+    summary: string;
+    out_of_scope_files: string[];
+  };
+  findings: Finding[];
+  correction_prompt: string;
+  counts: { critical: number; high: number; medium: number; low: number };
 }
 
-let lastResult: ScanResponse | undefined;
-
-export function getLastResult(): ScanResponse | undefined {
-  return lastResult;
-}
-
-/** Called with every successful server response. The next step builds the UI on top of this. */
-export function onScanResult(result: ScanResponse, workspaceFolder: vscode.WorkspaceFolder): void {
+/** Called with every successful server response. */
+export function onScanResult(
+  result: ScanResponse,
+  workspaceFolder: vscode.WorkspaceFolder,
+  scannedFiles: string[],
+  manual: boolean
+): void {
   const count = Array.isArray(result.findings) ? result.findings.length : 0;
   log(`Scan result for "${workspaceFolder.name}": verdict=${result.verdict ?? "(none)"}, findings=${count}`);
+  showScanResult(result, workspaceFolder, scannedFiles, manual);
 }
 
 // ---------- tools ----------
@@ -198,18 +224,26 @@ async function postScan(payload: ScanRequest): Promise<ScanResponse | undefined>
   }
 }
 
-async function finish(payload: ScanRequest, folder: vscode.WorkspaceFolder): Promise<void> {
+async function finish(payload: ScanRequest, folder: vscode.WorkspaceFolder, manual: boolean): Promise<void> {
   const result = await postScan(payload);
   if (result) {
-    lastResult = result;
-    onScanResult(result, folder);
+    onScanResult(
+      result,
+      folder,
+      payload.files.map((f) => f.path),
+      manual
+    );
   }
 }
 
 // ---------- scans ----------
 
 /** Quick scan of one saved Python file inside the workspace. No pytest. */
-export async function quickScan(context: vscode.ExtensionContext, document: vscode.TextDocument): Promise<void> {
+export async function quickScan(
+  context: vscode.ExtensionContext,
+  document: vscode.TextDocument,
+  manual: boolean
+): Promise<void> {
   if (document.languageId !== "python") {
     log(`Quick scan skipped: ${document.fileName} is not a Python file.`);
     return;
@@ -245,7 +279,8 @@ export async function quickScan(context: vscode.ExtensionContext, document: vsco
           git_diff,
           tool_results: { ruff, semgrep, pytest: pytestNotRun() },
         },
-        folder
+        folder,
+        manual
       );
     }
   );
@@ -299,7 +334,8 @@ export async function deepScan(context: vscode.ExtensionContext): Promise<void> 
           git_diff,
           tool_results: { ruff, semgrep, pytest },
         },
-        folder
+        folder,
+        true
       );
     }
   );
@@ -354,7 +390,7 @@ export function scheduleQuickScanOnSave(context: vscode.ExtensionContext, docume
       const uri = document.uri;
       enqueueScan(async () => {
         const doc = await vscode.workspace.openTextDocument(uri);
-        await quickScan(context, doc);
+        await quickScan(context, doc, false);
       }, `quick scan of ${path.basename(uri.fsPath)}`);
     }, 2000)
   );

@@ -3,13 +3,9 @@ import { getConfig } from "./config";
 import { initLog, log } from "./log";
 import { NOT_PROVIDED, promptForRequest } from "./request";
 import { deepScan, enqueueScan, quickScan, scheduleQuickScanOnSave } from "./scan";
+import { copyCorrectionPrompt, initUi, showResultsPanel } from "./ui";
 
 export { getUserRequest, USER_REQUEST_KEY } from "./request";
-
-function comingSoon(commandName: string): void {
-  log(`Command "${commandName}" invoked (coming soon).`);
-  void vscode.window.showInformationMessage(`PatchProof: ${commandName}: Coming soon.`);
-}
 
 export function activate(context: vscode.ExtensionContext): void {
   initLog(context);
@@ -21,14 +17,7 @@ export function activate(context: vscode.ExtensionContext): void {
       `runSemgrep=${cfg.runSemgrep}, runRuff=${cfg.runRuff}, pytestCommand="${cfg.pytestCommand}"`
   );
 
-  // Status bar item (left)
-  const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  statusBar.text = "$(shield) PatchProof";
-  statusBar.tooltip = "PatchProof: Show last results";
-  statusBar.command = "patchproof.showResults";
-  statusBar.show();
-  context.subscriptions.push(statusBar);
-  log("Status bar item created.");
+  initUi(context);
 
   context.subscriptions.push(
     vscode.commands.registerCommand("patchproof.setRequest", async () => {
@@ -52,7 +41,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showInformationMessage("PatchProof: the quick scan only works on Python files.");
         return;
       }
-      enqueueScan(() => quickScan(context, doc), `quick scan of ${doc.fileName}`);
+      enqueueScan(() => quickScan(context, doc, true), `quick scan of ${doc.fileName}`);
     }),
 
     vscode.commands.registerCommand("patchproof.deepScan", () => {
@@ -60,10 +49,14 @@ export function activate(context: vscode.ExtensionContext): void {
       enqueueScan(() => deepScan(context), "deep scan");
     }),
 
-    vscode.commands.registerCommand("patchproof.showResults", () => comingSoon("Show last results")),
-    vscode.commands.registerCommand("patchproof.copyPrompt", () =>
-      comingSoon("Copy correction prompt")
-    ),
+    vscode.commands.registerCommand("patchproof.showResults", () => {
+      log('Command "Show last results" invoked.');
+      showResultsPanel();
+    }),
+    vscode.commands.registerCommand("patchproof.copyPrompt", async () => {
+      log('Command "Copy correction prompt" invoked.');
+      await copyCorrectionPrompt();
+    }),
 
     vscode.commands.registerCommand("patchproof.openDashboard", async () => {
       const { apiUrl } = getConfig();

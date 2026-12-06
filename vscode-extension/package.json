@@ -2,7 +2,7 @@
   "name": "patchproof",
   "displayName": "PatchProof",
   "description": "Catch when your AI coding assistant goes out of scope, makes things up, breaks tests or adds security holes.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "patchproof-team",
   "license": "MIT",
   "repository": {

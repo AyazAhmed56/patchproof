@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Results UI: inline diagnostics, status bar verdict, warning notification with "Copy correction prompt" / "View results".
+- "PatchProof Results" webview panel (verdict, scope, counts, findings by category with clickable file:line, correction prompt, full report link).
+- "Show last results" and "Copy correction prompt" commands now work.
+
 ## 0.3.0
 
 - Quick scan (on save, debounced 2 s, and "Scan current file") and Deep Scan now collect files, git diff and ruff / semgrep / pytest results and POST them to `<apiUrl>/api/scan`.

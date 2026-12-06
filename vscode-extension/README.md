@@ -4,7 +4,7 @@ Catch when your AI coding assistant goes out of scope, makes things up, breaks t
 
 PatchProof checks the changes your AI assistant makes against what you actually asked it to do, and reports anything suspicious.
 
-> Status: 0.3.0. Quick scan and Deep Scan send results to the PatchProof server. Show last results and Copy correction prompt still show "Coming soon".
+> Status: 0.4.0. Quick scan and Deep Scan send results to the PatchProof server. Results appear inline, in the status bar and in the results panel.
 
 ## Commands
 
@@ -15,11 +15,11 @@ Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and type "PatchProof":
 | PatchProof: Set what I asked the AI | Saves your request for this workspace. Changes are checked against it. |
 | PatchProof: Scan current file | Quick-scans the open Python file. |
 | PatchProof: Deep Scan (all changes + tests) | Checks all changed Python files with Ruff and Semgrep, runs your tests and sends everything to the server. |
-| PatchProof: Show last results | Shows the latest scan results (coming soon). |
-| PatchProof: Copy correction prompt | Copies a prompt you can give your AI to fix the issues (coming soon). |
+| PatchProof: Show last results | Opens the "PatchProof Results" panel (verdict, scope, findings, correction prompt). |
+| PatchProof: Copy correction prompt | Copies the last correction prompt so you can paste it into your AI assistant. |
 | PatchProof: Open dashboard | Opens `<apiUrl>/dashboard` in your browser. |
 
-The **$(shield) PatchProof** item on the left of the status bar runs "Show last results".
+The status bar item on the left shows the last verdict (Safe / n issues, plus "out of scope") and opens the results panel. Findings also appear inline in the editor and the Problems panel (source "PatchProof").
 All activity is logged in the **PatchProof** output channel (View → Output → PatchProof).
 
 ## How scanning works
