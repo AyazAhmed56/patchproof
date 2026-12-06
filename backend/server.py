@@ -17,6 +17,7 @@ load_dotenv(ROOT_DIR / '.env')
 
 # MongoDB connection
 from lib.db import client, db, ensure_indexes
+from routers.scans import router as scans_router
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
@@ -63,13 +64,17 @@ async def get_status_checks():
     status_checks = await db.status_checks.find().to_list(1000)
     return [StatusCheck(**status_check) for status_check in status_checks]
 
+# PatchProof scan engine: /api/scan, /api/scans, /api/scans/{scan_id}, /api/stats
+api_router.include_router(scans_router)
+
 # Include the router in the main app
 app.include_router(api_router)
 
+# PatchProof is called from editor extensions and other sites, so /api accepts any origin (no cookies are used).
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_credentials=False,
+    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
