@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@clerk/react";
 import { AlertTriangle, Loader2, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +82,7 @@ function errorMessage(err: unknown): string {
 
 export default function Playground() {
   const queryClient = useQueryClient();
+  const { isSignedIn } = useAuth();
   const [request, setRequest] = useState("");
   const [fileName, setFileName] = useState("app.py");
   const [code, setCode] = useState("");
@@ -89,6 +92,7 @@ export default function Playground() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["scans"] });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
+      queryClient.invalidateQueries({ queryKey: ["me", "stats"] });
     },
   });
 
@@ -209,7 +213,21 @@ export default function Playground() {
               </div>
             </Panel>
           ) : scan.data ? (
-            <Results result={scan.data} />
+            <div className="space-y-4">
+              <Results result={scan.data} />
+              {!isSignedIn && (
+                <p className="rounded-[12px] border border-border bg-card px-4 py-3 text-sm text-muted-foreground" data-testid="playground-login-note">
+                  <Link
+                    to={`/sign-in?redirect_url=${encodeURIComponent(`${window.location.origin}/dashboard`)}`}
+                    className="font-medium text-safe hover:text-foreground"
+                    data-testid="playground-login-link"
+                  >
+                    Log in
+                  </Link>{" "}
+                  to save your scans to your dashboard.
+                </p>
+              )}
+            </div>
           ) : (
             <div
               className="flex min-h-72 items-center justify-center rounded-[12px] border border-dashed border-border p-8 text-center"

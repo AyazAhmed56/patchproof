@@ -23,6 +23,17 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("scan_id", ASCENDING)], name="scan_id", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
         IndexModel([("project_name", ASCENDING), ("created_at", DESCENDING)], name="project_created"),
+        IndexModel([("owner_id", ASCENDING), ("created_at", DESCENDING)], name="owner_created"),
+        IndexModel([("owner_id", ASCENDING), ("project_name", ASCENDING), ("created_at", DESCENDING)], name="owner_project_created"),
+    ],
+    "api_keys": [
+        IndexModel([("user_id", ASCENDING)], name="user_id", unique=True),
+        IndexModel([("key_hash", ASCENDING)], name="key_hash", unique=True),
+    ],
+    "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
+    "scan_rate": [
+        IndexModel([("key", ASCENDING), ("at", DESCENDING)], name="key_at"),
+        IndexModel([("at", ASCENDING)], name="at_ttl", expireAfterSeconds=90_000),  # just over a day
     ],
 }
 

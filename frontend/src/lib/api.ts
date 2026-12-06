@@ -17,12 +17,22 @@ export class ApiError extends Error {
 }
 
 type JsonBody = unknown;
+type TokenGetter = () => Promise<string | null>;
+
+// Set by ClerkAuthProvider: returns the signed-in user's fresh session token (or null when signed out).
+let getAuthToken: TokenGetter | null = null;
+export function setAuthTokenGetter(fn: TokenGetter | null) {
+  getAuthToken = fn;
+}
 
 async function request<T>(method: string, path: string, body?: JsonBody): Promise<T> {
-  // Auth rides the httpOnly session cookie automatically — never add auth headers here.
+  const token = getAuthToken ? await getAuthToken().catch(() => null) : null;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 

@@ -32,6 +32,9 @@ export interface ScanRequest {
   files: FileInput[];
   git_diff?: string | null;
   tool_results?: ToolResults | null;
+  git_commit?: string | null;
+  git_branch?: string | null;
+  git_commit_message?: string | null;
 }
 
 export interface Finding {
@@ -69,15 +72,23 @@ export interface ScanResult {
   counts: Counts;
 }
 
-export interface ScanDetail extends ScanResult {
+export interface GitInfo {
+  git_commit: string | null;
+  git_branch: string | null;
+  git_commit_message: string | null;
+}
+
+export interface ScanDetail extends ScanResult, GitInfo {
   user_request: string;
   project_name: string;
   source: string;
   created_at: string;
   file_paths: string[];
+  is_owner: boolean;
+  shared: boolean;
 }
 
-export interface ScanListItem {
+export interface ScanListItem extends GitInfo {
   scan_id: string;
   project_name: string;
   source: string;
@@ -85,6 +96,62 @@ export interface ScanListItem {
   counts: Counts;
   user_request: string;
   created_at: string;
+}
+
+export interface ScanPage {
+  items: ScanListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ShareUpdate {
+  shared: boolean;
+}
+
+export interface DeleteResult {
+  deleted: boolean;
+}
+
+export interface MeProfile {
+  user_id: string;
+  name: string | null;
+}
+
+export interface ApiKeyInfo {
+  has_key: boolean;
+  created_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface NewApiKey {
+  key: string;
+  created_at: string;
+}
+
+export interface ActivityDay {
+  date: string;
+  safe: number;
+  needs_review: number;
+  unsafe: number;
+}
+
+export interface ProjectSummary {
+  project_name: string;
+  scan_count: number;
+  latest_verdict: Verdict;
+  last_scan_at: string;
+}
+
+export interface MeStats {
+  total_scans: number;
+  total_issues: number;
+  hallucinations_caught: number;
+  out_of_scope_caught: number;
+  safe_rate: number;
+  last_scan_at: string | null;
+  activity: ActivityDay[];
+  projects: ProjectSummary[];
 }
 
 export interface Stats {

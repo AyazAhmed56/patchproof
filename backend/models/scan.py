@@ -9,6 +9,7 @@ Category = Literal["scope", "hallucination", "regression", "security", "dependen
 Severity = Literal["critical", "high", "medium", "low"]
 ScopeStatus = Literal["in_scope", "out_of_scope", "unknown"]
 Verdict = Literal["safe", "needs_review", "unsafe"]
+Source = Literal["extension", "playground"]
 
 
 class FileInput(BaseModel):
@@ -38,6 +39,10 @@ class ScanRequest(BaseModel):
     files: list[FileInput] | None = None
     git_diff: str | None = None
     tool_results: ToolResults | None = None
+    # Optional git context (sent by the VS Code extension) used to group the dashboard log by commit.
+    git_commit: str | None = None
+    git_branch: str | None = None
+    git_commit_message: str | None = None
 
 
 class Finding(BaseModel):
@@ -81,6 +86,11 @@ class ScanDetail(ScanResult):
     source: str
     created_at: datetime
     file_paths: list[str]
+    is_owner: bool = False
+    shared: bool = False
+    git_commit: str | None = None
+    git_branch: str | None = None
+    git_commit_message: str | None = None
 
 
 class ScanListItem(BaseModel):
@@ -91,6 +101,24 @@ class ScanListItem(BaseModel):
     counts: Counts
     user_request: str
     created_at: datetime
+    git_commit: str | None = None
+    git_branch: str | None = None
+    git_commit_message: str | None = None
+
+
+class ScanPage(BaseModel):
+    items: list[ScanListItem]
+    total: int
+    page: int
+    page_size: int
+
+
+class ShareUpdate(BaseModel):
+    shared: bool
+
+
+class DeleteResult(BaseModel):
+    deleted: bool
 
 
 class Stats(BaseModel):

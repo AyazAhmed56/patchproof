@@ -1,22 +1,106 @@
-import { Link, useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { FileCode2, SearchX } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@clerk/react";
+import { FileCode2, Globe, Lock, SearchX, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton, Panel } from "@/components/common";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import Results from "@/components/Results";
-import { ApiError, apiGet } from "@/lib/api";
+import { ApiError, apiDelete, apiGet, apiPatch } from "@/lib/api";
 import { relativeTime, sourceLabel } from "@/lib/format";
-import type { ScanDetail } from "@/lib/types";
+import type { DeleteResult, ScanDetail, ShareUpdate } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
 
+/** Share toggle + delete, shown only to the scan's owner. */
+function OwnerControls({ scan, queryKey }: { scan: ScanDetail; queryKey: unknown[] }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const share = useMutation({
+    mutationFn: (shared: boolean) => apiPatch<ShareUpdate>(`/scans/${scan.scan_id}/share`, { shared }),
+    onSuccess: (res) => {
+      queryClient.setQueryData<ScanDetail>(queryKey, (old) => (old ? { ...old, shared: res.shared } : old));
+      toast.success(res.shared ? "Anyone with the link can now view this report." : "This report is private again.");
+    },
+    onError: () => toast.error("Couldn't change sharing. Please try again."),
+  });
+  const remove = useMutation({
+    mutationFn: () => apiDelete<DeleteResult>(`/scans/${scan.scan_id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["scans"] });
+      queryClient.invalidateQueries({ queryKey: ["me", "stats"] });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      toast.success("Scan deleted.");
+      navigate("/dashboard");
+    },
+    onError: () => toast.error("Couldn't delete this scan. Please try again."),
+  });
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-border bg-card px-4 py-3" data-testid="report-owner-controls">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={scan.shared}
+        disabled={share.isPending}
+        onClick={() => share.mutate(!scan.shared)}
+        className="flex items-center gap-2.5 text-sm text-foreground disabled:opacity-60"
+        data-testid="report-share-toggle"
+      >
+        <span
+          className={cn(
+            "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-200",
+            scan.shared ? "border-safe/50 bg-safe/80" : "border-border bg-secondary",
+          )}
+        >
+          <span
+            className={cn(
+              "inline-block size-3.5 rounded-full bg-foreground transition-transform duration-200",
+              scan.shared ? "translate-x-4.5" : "translate-x-0.5",
+            )}
+          />
+        </span>
+        {scan.shared ? <Globe className="size-4 text-safe" /> : <Lock className="size-4 text-muted-foreground" />}
+        <span data-testid="report-share-status">{scan.shared ? "Shared: anyone with the link can view" : "Private: only you can view"}</span>
+      </button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ml-auto text-danger hover:bg-danger/10 hover:text-danger"
+        onClick={() => setConfirmOpen(true)}
+        data-testid="report-delete-button"
+      >
+        <Trash2 /> Delete scan
+      </Button>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Delete this scan?"
+        description="The report and its findings are removed for good. Anyone with the link will see “Report not found”."
+        confirmLabel="Delete scan"
+        onConfirm={() => remove.mutate()}
+        pending={remove.isPending}
+        testId="delete-scan-dialog"
+      />
+    </div>
+  );
+}
+
 export default function Report() {
   const { scanId = "" } = useParams<{ scanId: string }>();
+  const { isLoaded, userId } = useAuth();
+  // Wait for the sign-in state so an owner's private report isn't fetched anonymously (-> 404).
+  const queryKey = ["scan", scanId, userId ?? "anonymous"];
   const report = useQuery({
-    queryKey: ["scan", scanId],
+    queryKey,
     queryFn: () => apiGet<ScanDetail>(`/scans/${encodeURIComponent(scanId)}`),
     retry: (count, err) => !isNotFound(err) && count < 2,
+    enabled: isLoaded,
   });
   const data = report.isError ? undefined : report.data;
 
@@ -101,6 +185,8 @@ export default function Report() {
               </ul>
             </div>
           </header>
+
+          {data.is_owner && <OwnerControls scan={data} queryKey={queryKey} />}
 
           <Results result={data} showReportLink={false} />
         </div>

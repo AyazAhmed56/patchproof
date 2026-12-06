@@ -20,8 +20,18 @@ the user pastes back into their AI.
 ## Data
 Mongo collection `scans`: scan_id (10-char a-z0-9, unique), created_at (UTC), request fields (source, project_name, user_request, files, git_diff, tool_results) and result fields (verdict, summary, scope, findings, correction_prompt, counts). report_url = PUBLIC_APP_URL + "/report/<scan_id>" (relative if empty), computed on read.
 
+## Auth & ownership (Emergent-managed Clerk)
+- Sign in/up at /sign-in and /sign-up (Clerk components, email+password and Google). /login, /signup, /forgot-password, /reset-password redirect there (Clerk's sign-in has "Forgot password?"). Change password: Clerk <UserProfile/> on /settings.
+- Frontend sends `Authorization: Bearer <Clerk token>` on every /api call (lib/api.ts token getter set by ClerkAuthProvider). Backend `clerk_auth.require_user`; `lib/auth.optional_user_id` for optional auth.
+- Protected pages: /dashboard, /settings, /account (RequireAuth -> /sign-in?redirect_url=...).
+- VS Code key: `pp_` + 32 random bytes, sha256 hash in `api_keys` (one per user; regenerate replaces). Header `X-PatchProof-Key`.
+- POST /api/scan owner: valid key -> key user; else session -> user; else anonymous (owner_id null). source=extension without valid key -> 401. Rate limit 20/min + 300/day per user or IP (`scan_rate`, TTL) -> 429.
+- GET /api/scans/{id}: owner always; others 404 unless `shared` or ownerless. PATCH /api/scans/{id}/share, DELETE /api/scans/{id} (owner only).
+- GET /api/scans (login): own scans, filters project_name, source, verdict, since, q, page, page_size -> {items,total,page,page_size}. Optional request fields git_commit, git_branch, git_commit_message.
+- /api/me (GET/PATCH name, DELETE account = scans + keys + users doc + Clerk user), /api/me/key (GET info, POST generate), /api/me/stats?tz= (totals, safe_rate, last_scan_at, 14-day activity by verdict, projects).
+
 ## Config (backend/.env placeholders)
-GEMINI_API_KEY, GEMINI_MODEL, PUBLIC_APP_URL.
+GEMINI_API_KEY, GEMINI_MODEL, PUBLIC_APP_URL. Clerk keys are platform-managed.
 
 ## Frontend (dark dev-tool theme, Inter + JetBrains Mono via @fontsource, no auth)
 - Shell `components/AppShell.tsx`: sticky nav (PatchProof logo, Playground, Dashboard, Download -> /#download) + Toaster.

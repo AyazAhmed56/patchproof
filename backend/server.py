@@ -18,6 +18,8 @@ load_dotenv(ROOT_DIR / '.env')
 # MongoDB connection
 from lib.db import client, db, ensure_indexes
 from routers.scans import router as scans_router
+from routers.me import router as me_router
+from clerk_auth import clerk_router
 
 
 # Startup runs before the yield, shutdown after it. Add your own setup/teardown here.
@@ -66,9 +68,12 @@ async def get_status_checks():
 
 # PatchProof scan engine: /api/scan, /api/scans, /api/scans/{scan_id}, /api/stats
 api_router.include_router(scans_router)
+# Signed-in user's profile, VS Code key and personal stats: /api/me, /api/me/key, /api/me/stats
+api_router.include_router(me_router)
 
 # Include the router in the main app
 app.include_router(api_router)
+app.include_router(clerk_router)  # /api/clerk/config and /api/__clerk/*
 
 # PatchProof is called from editor extensions and other sites, so /api accepts any origin (no cookies are used).
 app.add_middleware(
