@@ -1,0 +1,103 @@
+{
+  "name": "patchproof",
+  "displayName": "PatchProof",
+  "description": "Catch when your AI coding assistant goes out of scope, makes things up, breaks tests or adds security holes.",
+  "version": "0.1.0",
+  "publisher": "patchproof-team",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/REPLACE-ME/patchproof.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Testing"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "PatchProof",
+      "properties": {
+        "patchproof.apiUrl": {
+          "type": "string",
+          "default": "https://REPLACE-ME.emergent.host",
+          "description": "Base URL of the PatchProof server, no trailing slash."
+        },
+        "patchproof.projectName": {
+          "type": "string",
+          "default": "",
+          "description": "Project name sent to the PatchProof server. Leave empty to use the workspace folder name."
+        },
+        "patchproof.scanOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically scan a file when it is saved."
+        },
+        "patchproof.runSemgrep": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run Semgrep security checks during scans (if installed)."
+        },
+        "patchproof.runRuff": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run Ruff lint checks on Python files during scans (if installed)."
+        },
+        "patchproof.pytestCommand": {
+          "type": "string",
+          "default": "python -m pytest -q --tb=short -p no:cacheprovider",
+          "description": "Command used to run tests during a Deep Scan."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "patchproof.setRequest",
+        "title": "Set what I asked the AI",
+        "category": "PatchProof"
+      },
+      {
+        "command": "patchproof.scanFile",
+        "title": "Scan current file",
+        "category": "PatchProof"
+      },
+      {
+        "command": "patchproof.deepScan",
+        "title": "Deep Scan (all changes + tests)",
+        "category": "PatchProof"
+      },
+      {
+        "command": "patchproof.showResults",
+        "title": "Show last results",
+        "category": "PatchProof"
+      },
+      {
+        "command": "patchproof.copyPrompt",
+        "title": "Copy correction prompt",
+        "category": "PatchProof"
+      },
+      {
+        "command": "patchproof.openDashboard",
+        "title": "Open dashboard",
+        "category": "PatchProof"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package --out patchproof.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.4.0"
+  }
+}
