@@ -1,17 +1,11 @@
 import * as vscode from "vscode";
 import { getConfig } from "./config";
+import { runDeepScan } from "./deepScan";
+import { initLog, log } from "./log";
 
 export const USER_REQUEST_KEY = "patchproof.userRequest";
 const REQUEST_PROMPT = "What did you ask your AI to do?";
 const NOT_PROVIDED = "(not provided)";
-
-let output: vscode.OutputChannel | undefined;
-
-/** Writes a timestamped line to the "PatchProof" output channel. */
-export function log(message: string): void {
-  const time = new Date().toISOString();
-  output?.appendLine(`[${time}] ${message}`);
-}
 
 /** Opens the request input box pre-filled with the saved value. Returns undefined if cancelled. */
 async function promptForRequest(context: vscode.ExtensionContext): Promise<string | undefined> {
@@ -53,9 +47,11 @@ function comingSoon(commandName: string): void {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  output = vscode.window.createOutputChannel("PatchProof");
-  context.subscriptions.push(output);
+  initLog(context);
   log("Activating PatchProof...");
+
+  const diagnostics = vscode.languages.createDiagnosticCollection("patchproof");
+  context.subscriptions.push(diagnostics);
 
   const cfg = getConfig();
   log(
@@ -84,9 +80,11 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand("patchproof.scanFile", () => comingSoon("Scan current file")),
-    vscode.commands.registerCommand("patchproof.deepScan", () =>
-      comingSoon("Deep Scan (all changes + tests)")
-    ),
+    vscode.commands.registerCommand("patchproof.deepScan", async () => {
+      log('Command "Deep Scan (all changes + tests)" invoked.');
+      const request = await getUserRequest(context);
+      await runDeepScan(context, diagnostics, request);
+    }),
     vscode.commands.registerCommand("patchproof.showResults", () => comingSoon("Show last results")),
     vscode.commands.registerCommand("patchproof.copyPrompt", () =>
       comingSoon("Copy correction prompt")

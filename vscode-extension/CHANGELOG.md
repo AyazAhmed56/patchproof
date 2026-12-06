@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Deep Scan: finds changed files with git (or the whole workspace if it isn't a repo), runs Semgrep and Ruff on them and runs the configured pytest command.
+- Findings shown in the Problems panel; full report in the PatchProof output channel; summary notification.
+- Last Deep Scan results saved in workspace state (`patchproof.lastResults`).
+
 ## 0.1.0
 
 - Initial skeleton.
