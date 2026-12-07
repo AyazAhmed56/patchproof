@@ -8,6 +8,7 @@ import Dashboard from "@/pages/Dashboard";
 import Report from "@/pages/Report";
 import Settings from "@/pages/Settings";
 import Account from "@/pages/Account";
+import Docs from "@/pages/Docs";
 import SignInPage from "@/pages/SignIn";
 import SignUpPage from "@/pages/SignUp";
 
@@ -18,6 +19,7 @@ export default function App() {
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/" element={<Landing />} />
+          <Route path="/docs" element={<Docs />} />
           <Route path="/playground" element={<Playground />} />
           <Route path="/report/:scanId" element={<Report />} />
           <Route path="/sign-in/*" element={<SignInPage />} />

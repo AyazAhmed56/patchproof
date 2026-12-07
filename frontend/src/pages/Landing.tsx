@@ -1,13 +1,15 @@
 // Fill these in later.
 const VSIX_DOWNLOAD_URL = "https://github.com/taiba0791/patchproof/releases/latest/download/patchproof.vsix";
 const GITHUB_URL = "#";
-const DEMO_VIDEO_URL = "";
+const DEMO_VIDEO_URL = "https://drive.google.com/file/d/18nqwG_L2AWZfYO0Dx-1iK2sVGeU24uTi/view?usp=sharing";
+// Google Drive only allows embedding through its /preview address.
+const DEMO_EMBED_URL = DEMO_VIDEO_URL.replace(/\/view(\?.*)?$/, "/preview");
 
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { SiGithub } from "@icons-pack/react-simple-icons";
-import { ArrowRight, Bug, Crosshair, Download, FlaskConical, Ghost, PackageX, Play, Route, ShieldAlert, ShieldX } from "lucide-react";
+import { ArrowRight, Bug, Crosshair, Download, FlaskConical, Ghost, PackageX, Route, ShieldAlert, ShieldX } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CodeBox, Panel } from "@/components/common";
 import { apiGet } from "@/lib/api";
@@ -121,7 +123,6 @@ export default function Landing() {
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
-  const apiUrl = typeof window !== "undefined" ? window.location.origin : "";
 
   return (
     <main data-testid="landing-page">
@@ -176,25 +177,14 @@ export default function Landing() {
       {/* 2. Demo video */}
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
         <div className="aspect-video w-full overflow-hidden rounded-2xl border border-border bg-card" data-testid="demo-video">
-          {DEMO_VIDEO_URL ? (
-            <iframe
-              src={DEMO_VIDEO_URL}
-              title="PatchProof demo video"
-              className="size-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              data-testid="demo-video-iframe"
-            />
-          ) : (
-            <div className="flex size-full flex-col items-center justify-center gap-3 text-muted-foreground">
-              <span className="flex size-14 items-center justify-center rounded-full border border-border bg-background">
-                <Play className="size-5" />
-              </span>
-              <p className="text-sm" data-testid="demo-video-placeholder">
-                Demo video coming soon
-              </p>
-            </div>
-          )}
+          <iframe
+            src={DEMO_EMBED_URL}
+            title="PatchProof demo video"
+            className="size-full rounded-2xl"
+            allow="autoplay; fullscreen"
+            allowFullScreen
+            data-testid="demo-video-iframe"
+          />
         </div>
       </section>
 
@@ -294,46 +284,49 @@ export default function Landing() {
               <Download /> Download PatchProof for VS Code (.vsix)
             </a>
           </div>
+          <div>
           <ol className="space-y-5" data-testid="install-steps">
             <li className="flex gap-3">
               <span className="font-mono text-sm text-safe">1.</span>
-              <p className="text-sm leading-relaxed text-foreground">Download the .vsix file.</p>
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="text-sm leading-relaxed text-foreground">Download the .vsix file. Don&apos;t open it - install it in the next step.</p>
+              </div>
             </li>
             <li className="flex gap-3">
               <span className="font-mono text-sm text-safe">2.</span>
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="text-sm leading-relaxed text-foreground">
-                  In VS Code or Cursor: Extensions panel &gt; "..." menu &gt; "Install from VSIX..." and pick the file. Or run:
-                </p>
+                <p className="text-sm leading-relaxed text-foreground">In VS Code or Cursor: Extensions panel &gt; "..." menu &gt; "Install from VSIX..." and pick the file. Or run:</p>
                 <CodeBox code="code --install-extension patchproof.vsix" testId="install-step-2" />
               </div>
             </li>
             <li className="flex gap-3">
               <span className="font-mono text-sm text-safe">3.</span>
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="text-sm leading-relaxed text-foreground">
-                  In Settings, search "PatchProof" and set Api Url to this website's address.
-                </p>
-                <CodeBox code={apiUrl} testId="install-step-3" />
+                <p className="text-sm leading-relaxed text-foreground">Reload VS Code. You&apos;ll see "PatchProof: On" in the status bar.</p>
               </div>
             </li>
             <li className="flex gap-3">
               <span className="font-mono text-sm text-safe">4.</span>
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="text-sm leading-relaxed text-foreground">For full checks:</p>
-                <CodeBox code="pip install semgrep ruff pytest" testId="install-step-4" />
+                <p className="text-sm leading-relaxed text-foreground">Connect your account: Ctrl+Shift+P &gt; "PatchProof: Connect account" &gt; paste your key from Settings.</p>
+                <CodeBox code="PatchProof: Connect account" testId="install-step-4" />
               </div>
             </li>
             <li className="flex gap-3">
               <span className="font-mono text-sm text-safe">5.</span>
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="text-sm leading-relaxed text-foreground">
-                  Open a Python project in a git repo, run "PatchProof: Set what I asked the AI", then save a file.
-                </p>
-                <CodeBox code="PatchProof: Set what I asked the AI" testId="install-step-5" />
+                <p className="text-sm leading-relaxed text-foreground">Open a project in a git repo, press Ctrl+Alt+P and type what you asked your AI, then save a file.</p>
               </div>
             </li>
           </ol>
+          <Link
+            to="/docs"
+            className="mt-6 inline-flex items-center gap-1 text-sm font-medium text-safe transition-colors duration-150 hover:text-foreground"
+            data-testid="install-full-guide-link"
+          >
+            Full guide <ArrowRight className="size-4" aria-hidden />
+          </Link>
+          </div>
         </Panel>
       </section>
 
