@@ -91,6 +91,13 @@ function Nav() {
           >
             Dashboard
           </NavLink>
+          <NavLink
+            to="/docs"
+            className={({ isActive }) => cn(linkClass(isActive), "hidden sm:inline-flex")}
+            data-testid="nav-docs-link"
+          >
+            Docs
+          </NavLink>
           <Link
             to={{ pathname: "/", hash: "#download" }}
             onClick={goToDownload}
